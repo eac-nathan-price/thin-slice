@@ -15,7 +15,7 @@ const hostEngine = (): Plugin => ({ name: 'host-engine', configureServer(server)
 } });
 /** Starts the studio on whatever port is free. */
 export default async function start() {
-  const server = await createServer({ plugins: [hostEngine()], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
+  const server = await createServer({ mode: 'cloud', plugins: [hostEngine()], server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' });
   await server.listen();
   const address = server.httpServer!.address();
   if (!address || typeof address === 'string') throw new Error('no port');

@@ -6,6 +6,7 @@ import { filamentsUsed, movePaint, withPaint } from './paint';
 import { plateGcode, readToolpath, type Toolpath } from './gcode';
 import type { PresetLibrary } from './presets';
 import { plateOrigin } from './project-file';
+import { printFile } from './print';
 import { readProject } from './read-project';
 import { projectConflicts } from './rules';
 import { sliceProject, type RunEngine, type SliceOutcome } from './slice';
@@ -29,7 +30,7 @@ export class StudioSession {
   private future: { label: string; project: Project }[] = [];
   private readonly listeners = new Set<() => void>();
   private slicing?: AbortController;
-  private last?: SliceOutcome;
+  private last?: { project: Project; outcome: SliceOutcome };
   private lastId = 0;
   private group?: string;
   readonly library: PresetLibrary;
@@ -163,9 +164,18 @@ export class StudioSession {
   async slice(plate?: number): Promise<SliceOutcome> {
     this.slicing?.abort();
     const controller = (this.slicing = new AbortController());
-    return (this.last = await sliceProject(this.options.engine, this.library, this.current, { signal: controller.signal, ...(plate === undefined ? {} : { plate }) }));
+    const project = this.current;
+    const outcome = await sliceProject(this.options.engine, this.library, project, { signal: controller.signal, plate });
+    controller.signal.throwIfAborted();
+    this.last = { project, outcome };
+    return outcome;
+  }
+  /** A single reviewed plate, with Thin Slice as the producer. */
+  preparePrint(plate: number): Uint8Array {
+    if (this.last?.project !== this.current) throw new Error('Slice the current project before printing.');
+    return printFile(this.last.outcome, plate, this.library.printer(this.current.printer));
   }
   /** The moves of one plate in the last slice that finished. */
-  toolpath(plate: number): Toolpath { if (!this.last) throw new Error('Nothing has been sliced yet.'); return readToolpath(plateGcode(this.last.file, plate)); }
+  toolpath(plate: number): Toolpath { if (!this.last) throw new Error('Nothing has been sliced yet.'); return readToolpath(plateGcode(this.last.outcome.file, plate)); }
   cancel(): void { this.slicing?.abort(); }
 }

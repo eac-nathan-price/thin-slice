@@ -4,7 +4,7 @@ A 3D print studio that runs in the browser: arrange parts on build plates, give 
 its own settings, slice on your own computer and preview the result. It can be used headless, so
 another application can supply the interface.
 
-Sliced on the visitor's computer; nothing is uploaded. Needs Chrome or Edge (see Serving).
+Slicing stays on the visitor's computer. Cloud printing is optional. Needs Chrome or Edge (see Serving).
 
 ## Use it
 
@@ -45,6 +45,59 @@ random in a headless studio, so projects from different people can be joined.
 If your page already serves the same engine, pass its address as `engine` and it is not downloaded
 twice. `bambu-slicer.wasm` has to be beside it, under the same `?v=`.
 
+## Printing from the browser
+
+Choose the printer preset and nozzle, use **Slice plate** for one plate, review the toolpath,
+then choose **Print**. Changes invalidate the slice. The print copy identifies Thin Slice in
+the application metadata, slice headers and G-code comment. XML namespace and file-format
+version markers are retained for compatibility. Local editing and ordinary exports are unchanged.
+
+### Direct Bambu Cloud (experimental)
+
+Run `pnpm dev:cloud` on your computer and open the printed `http://127.0.0.1:…` address
+in a top-level Chrome or Edge tab. This starts the studio with a single-user, loopback-only
+service. The normal dev server and static build have no cloud API. Do not expose the dev
+server or forward it to other users.
+
+1. Under **Print → Bambu Cloud**, request a code for your global Bambu account. Enter it
+   in Thin Slice. The local service sends the email and code to Bambu. It holds the account
+   token in memory for one submission or ten minutes. Closing the dialog asks it to sign out
+   locally. No password, account token or printer access code is stored in browser storage.
+2. Choose an idle, online printer matching the model and nozzle. Use one nozzle and filament
+   1 with an external spool or a slot in AMS A. Check the actual spool, nozzle, build surface
+   and clear bed. Stay nearby for the first layer.
+3. **Upload and start print** sends the sliced project (including geometry and settings)
+   to Bambu Cloud and requests an immediate print with bed leveling. Limits are 100 MB compressed
+   and 500 MB unpacked. A failed dispatch can still leave a project or history entry on your account.
+
+A task ID confirms cloud submission only. **Check the printer before retrying.** Thin Slice
+does not resend a job automatically. The service uses community-documented HTTPS APIs and
+identifies itself as Thin Slice on all requests, including storage PUTs. It never forwards
+the account token to storage. Bambu may deny access, require additional app authorization,
+or accept a task that firmware refuses. There is no fallback to another client identity.
+Use this only with an authorized account and printer under Bambu's terms.
+
+See [Bambu's cloud access statement](https://blog.bambulab.com/setting-the-record-straight-on-cloud-access-and-community/),
+[Home Assistant's account integration](https://github.com/greghesp/ha-bambulab/blob/main/custom_components/bambu_lab/pybambu/bambu_cloud.py)
+and [community print tests](https://github.com/yekta/bambu-studio-mcp/blob/main/docs/net.md).
+The direct route has been tested with simulated cloud responses. A real printer and current
+Bambu authorization are needed for end-to-end verification.
+
+### Bambu Connect
+
+The regular studio and static build use [Bambu Connect](https://wiki.bambulab.com/en/software/bambu-connect)
+on Windows or macOS. In the cloud-enabled studio, select **Bambu Connect**. Save the print
+file and keep its suggested name. After the download finishes, paste its absolute local folder
+path and choose **Open Bambu Connect**, or import the file in Connect yourself. Browsers hide
+the download location. The folder path stays in the page and the local app link. Connect handles
+its own sign-in, printer selection, filament mapping, network identity and final confirmation.
+Thin Slice gets no success callback.
+
+For a headless host, `await studio.slice(0)` then `await studio.preparePrint(0)` returns the
+print copy as bytes. Save it with a `.gcode.3mf` suffix. If your host knows the absolute local
+path, `bambuConnectUrl(path)` from the client builds the [import link](https://wiki.bambulab.com/en/software/third-party-integration)
+for a user click. The headless API cannot start a printer unattended.
+
 ## Serving
 
 Slicing uses threads, so send `Document-Isolation-Policy: isolate-and-credentialless` with everything
@@ -64,7 +117,7 @@ slice that fails says why. All of it but measuring works headless too.
 
 Not yet: STEP files, variable layer height by hand, connectors and tilted planes when cutting, fonts
 for text, editing printer presets, saving presets of your own, thumbnails, calibration prints, and
-sending to a printer.
+cloud printing with multiple filaments or nozzles.
 
 Files are read with limits (500 MB unpacked, 10 million faces, 2,000 parts), since they can come from
 anyone.

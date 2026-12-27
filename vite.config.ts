@@ -1,3 +1,4 @@
+import { cloudMiddleware } from './src/cloud/local';
 import { cpSync, createReadStream, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -7,6 +8,7 @@ const TYPES: Record<string, string> = { '.js': 'text/javascript', '.wasm': 'appl
 const assets = (): Plugin => ({
   name: 'studio-assets',
   configureServer(server) {
+    if (server.config.mode === 'cloud') server.middlewares.use('/thin-slice/cloud', cloudMiddleware());
     server.middlewares.use((request, response, next) => {
       const path = normalize(decodeURIComponent((request.url ?? '').split('?')[0]!)).replace(/^\/+/, ''), type = TYPES[extname(path)];
       if (!/^(engine|presets)\/[\w.-]+$/.test(path) || !type || !existsSync(path)) return next();

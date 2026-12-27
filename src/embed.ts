@@ -20,7 +20,7 @@ const check: (fine: unknown, message: string) => asserts fine = (fine, message) 
 const finite = (...values: number[]) => values.every(Number.isFinite);
 /** Arrays made for one answer are handed over instead of copied. Every other answer may hold the session's own, which must stay. */
 const HANDED: { [K in keyof StudioCalls]?: (value: ReturnType<StudioCalls[K]>) => ArrayBufferLike[] } = {
-  save: (file) => [file.buffer], paint: (painted) => painted.map((p) => p.positions.buffer), painted: (painted) => painted.map((p) => p.positions.buffer),
+  preparePrint: (file) => [file.buffer], save: (file) => [file.buffer], paint: (painted) => painted.map((p) => p.positions.buffer), painted: (painted) => painted.map((p) => p.positions.buffer),
   toolpath: ({ starts, ends, feature, filament, width, height, speed }: StudioToolpath) => [starts, ends, feature, filament, width, height, speed].map((list) => list.buffer),
 };
 export function serve(session: StudioSession, port: MessagePort): <K extends keyof StudioEvents>(event: K, value: StudioEvents[K]) => void {
@@ -69,7 +69,7 @@ export function serve(session: StudioSession, port: MessagePort): <K extends key
       return painting(partOf(id), kind);
     },
     remove: (ids) => session.remove(ids), arrange: () => session.arrange(), undo: () => session.undo(), redo: () => session.redo(),
-    slice: (plate) => session.slice(plate), cancel: () => session.cancel(), toolpath: (plate) => session.toolpath(plate), save: () => writeProject(session.library, session.project),
+    slice: (plate) => session.slice(plate), preparePrint: (plate) => session.preparePrint(plate), cancel: () => session.cancel(), toolpath: (plate) => session.toolpath(plate), save: () => writeProject(session.library, session.project),
   };
   port.onmessage = async ({ data: { id, method, args } }) => {
     try { if (!Object.hasOwn(calls, method)) throw new Error(`Unknown call "${method}".`); const value = await (calls[method as keyof StudioCalls] as (...a: unknown[]) => unknown)(...args); port.postMessage({ id, value }, (HANDED[method as keyof StudioCalls] as ((v: unknown) => Transferable[]) | undefined)?.(value) ?? []); }

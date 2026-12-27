@@ -87,6 +87,8 @@ export interface StudioCalls {
   undo(): void;
   redo(): void;
   slice(plate?: number): StudioSlice;
+  /** A printer-ready .gcode.3mf for the last single-plate slice, with Thin Slice as producer. */
+  preparePrint(plate: number): Uint8Array;
   cancel(): void;
   /** The moves of a plate in the last slice. */
   toolpath(plate: number): StudioToolpath;
@@ -111,7 +113,7 @@ export interface ConnectOptions {
   engine?: string;
   timeoutMs?: number;
 }
-const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'cancel', 'toolpath', 'save'];
+const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'preparePrint', 'cancel', 'toolpath', 'save'];
 
 /** Opens the studio inside `host` and resolves once it is ready. */
 export function connectStudio(host: HTMLElement, options: ConnectOptions): Promise<StudioClient> {
@@ -140,4 +142,14 @@ export function connectStudio(host: HTMLElement, options: ConnectOptions): Promi
     frame.addEventListener('load', () => frame.contentWindow?.postMessage({ type: 'thin-slice:connect' }, url.origin, [port2]), { once: true });
     host.append(frame);
   });
+}
+
+/** Bambu Connect expects an absolute local path. Browsers cannot supply one from a File or blob URL. */
+export function bambuConnectUrl(path: string): string {
+  const local = path.replaceAll('\\', '/');
+  if (!/^(?:[A-Za-z]:)?\/(?!\/)/.test(local) || /[\x00-\x1f"<>|?*]/.test(local)
+    || local.slice(2).includes(':') || local.split('/').some((part) => part === '.' || part === '..')
+    || !/\/[^/]+\.gcode\.3mf$/i.test(local)) throw new Error('Use the full local path to the saved .gcode.3mf file.');
+  const name = local.slice(local.lastIndexOf('/') + 1, -'.gcode.3mf'.length);
+  return `bambu-connect://import-file?path=${encodeURIComponent(local)}&name=${encodeURIComponent(name)}&version=1.0.0`;
 }

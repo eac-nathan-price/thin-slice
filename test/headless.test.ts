@@ -235,6 +235,7 @@ describe('calls for an interface of your own', () => {
     await expect(api.toolpath(0)).rejects.toThrow('Nothing has been sliced yet.');
     await api.addShape('cube', [20, 20, 5]);
     const { file } = await api.slice(0), path = await api.toolpath(0);
+    expect((await api.preparePrint(0)).length).toBeGreaterThan(1000);
     expect(file.length).toBeGreaterThan(1000);
     expect(path.layers.at(-1)!.z).toBeCloseTo(5, 1);
     expect(path.starts).toHaveLength(path.feature.length * 3);

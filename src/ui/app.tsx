@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } fro
 import * as THREE from 'three';
 import { BEDS, boxMesh, coneMesh, cylinderMesh, FILAMENT_ROWS, filamentOption, filamentsUsed, filamentValue, instanceBounds, PAGES, plateGcode, processRows, readToolpath, sphereMesh, valueAt, writeProject, type Mesh, type Page, type PartType, type Project, type Settings, type SliceOutcome, type StudioSession, type Toolpath } from '../core';
 import { Icon, IconButton, IconMenu, type IconName } from './icons';
+import { PrintDialog } from './print';
 import { CutBar, MeasureBar, PaintBar, TextBar } from './tools';
 import { featureColour, Viewport, type Selection, type Tool } from './viewport';
 
@@ -24,12 +25,14 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
   const [plate, setPlate] = useState(0);
   const [mode, setMode] = useState<'prepare' | 'preview'>('prepare');
   const [sliced, setSliced] = useState<{ outcome: SliceOutcome; project: Project }>();
+  const [printing, setPrinting] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [notice, setNotice] = useState('');
   const [path, setPath] = useState<Toolpath>();
   const host = useRef<HTMLDivElement>(null), view = useRef<Viewport>(null), files = useRef<HTMLInputElement>(null);
   const project = session.project, current = sliced?.project === project;
   const result = current ? sliced.outcome.plates.find((p) => p.plate === plate) : undefined;
+  useEffect(() => { setPrinting(false); }, [project, plate, sliced]);
   const object = project.objects.find((o) => o.id === selection?.object), part = object?.parts.find((p) => p.id === selection?.part), instance = object?.instances.find((i) => i.id === (selection?.instance ?? object.instances[0]?.id));
 
   // Before the first paint: a host can change the project as soon as the studio is mounted.
@@ -83,12 +86,14 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
         {progress === undefined ? <>
           <IconButton icon="slice" label={`Slice plate ${plate + 1}`} keys="Ctrl+R" class="go" disabled={!canSlice || !project.objects.length} onClick={() => void slice(plate)}>Slice plate {plate + 1}</IconButton>
           {project.plates.length > 1 && <IconButton icon="slice" label="Slice all" tip="Slice every plate" disabled={!canSlice} onClick={() => void slice()}>Slice all</IconButton>}
+          <IconButton icon="cloud" label="Print plate" disabled={!result?.grams} onClick={() => setPrinting(true)}>Print</IconButton>
           <IconButton icon="export" label="Export print file" disabled={!current} onClick={() => sliced && download(`${project.name || 'print'}.gcode.3mf`, sliced.outcome.file)} />
         </> : <><progress value={progress} aria-label="Slicing" /><IconButton icon="stop" label="Stop" tip="Stop slicing" onClick={() => session.cancel()} /></>}
         <IconButton icon="fullscreen" label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : host.current!.closest('.studio')!.requestFullscreen())} />
         <a href="./source.tar.gz" download title="Free software under the GNU AGPL 3.0. Not made by Bambu Lab.">Source</a>
         <input ref={files} type="file" hidden multiple accept=".stl,.obj,.3mf" aria-label="Open files" onChange={(e) => { void open([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
       </header>
+      {printing && result && sliced && <PrintDialog session={session} result={result} single={sliced.outcome.plates.length === 1} close={() => setPrinting(false)} download={download} />}
       <aside>
         <Setup session={session} editing={filament} onEdit={setFilament} />
         {filament !== undefined && project.filaments[filament] ? <FilamentSettings session={session} at={filament} onClose={() => setFilament(undefined)} /> : <Process session={session} object={object} part={part} />}

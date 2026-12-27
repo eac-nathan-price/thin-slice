@@ -11,12 +11,14 @@ const [resources, tag] = process.argv.slice(2);
 if (!resources || !tag) throw new Error('usage: build-presets.mjs <resources> <tag>');
 const base = join(resources, 'profiles', 'BBL');
 const kinds = ['machine', 'process', 'filament'];
+const modelIds = {};
 const raw = Object.fromEntries(kinds.map((kind) => [kind, new Map()]));
 for (const kind of kinds) {
   for (const file of readdirSync(join(base, kind), { recursive: true }).sort()) {
     if (!file.endsWith('.json')) continue;
     const preset = JSON.parse(readFileSync(join(base, kind, file), 'utf8'));
-    if (preset.type !== 'machine_model') raw[kind].set(preset.name, preset);
+    if (preset.type === 'machine_model') modelIds[preset.name] = preset.model_id;
+    else raw[kind].set(preset.name, preset);
   }
 }
 const parents = (preset) => [].concat(preset.inherits || [], preset.include || []);
@@ -72,6 +74,8 @@ const write = (file, value) => {
   sizes[file] = `${(text.length / 1e6).toFixed(2)} MB`;
   writeFileSync(join(out, file), text);
 };
+const models = [...new Set(printers.map((printer) => printer.model))];
+writeFileSync('src/core/model-ids.json', JSON.stringify(Object.fromEntries(models.map((model) => [model, modelIds[model]])), null, 2) + '\n');
 write('index.json', { version: 1, source: tag, printers });
 for (const kind of kinds) write(`${kind}.json`, kept[kind]);
 writeFileSync(join(out, 'filament_info.json'), readFileSync(join(resources, 'info', 'filament_info.json')));
