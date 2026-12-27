@@ -272,3 +272,13 @@ describe('a project file for presets this library lacks', () => {
     expect(plateOrigin(1, 3, { width: 256, depth: 256 }).x).toBeGreaterThan(256);
   });
 });
+
+it('registers and selects a custom machine through the client API', async () => {
+  const { api } = headless();
+  const name = await api.addCustomPrinter({ name: 'Desk', width: 180, depth: 200, height: 150, nozzle: 0.4, filament: 1.75, heatedBed: true, firmware: 'marlin' });
+  expect((await api.summary()).printer).toBe(name);
+  const printers = await api.printers();
+  expect(printers.find(p => p.name === name)).toMatchObject({ vendor: 'Custom', output: 'gcode', bed: { width: 180, depth: 200 } });
+  expect(printers.find(p => p.model === 'MakerBot Sketch')?.output).toBe('preview');
+  await expect(api.exportGcode(0)).rejects.toThrow(/Slice/);
+});

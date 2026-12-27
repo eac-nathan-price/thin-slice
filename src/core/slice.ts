@@ -1,3 +1,6 @@
+import { md5 } from '@noble/hashes/legacy.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { PresetLibrary } from './presets';
 import { writeProject } from './project-file';
 import type { Project } from './types';
@@ -29,6 +32,20 @@ function reason(library: PresetLibrary, { log, result }: EngineReply): string {
   return (said && !/3mf|Bambu Studio/i.test(said) ? said : errors.at(-1)) ?? said ?? 'Slicing failed.';
 }
 
+// A zero bed temperature means an incompatible surface to the engine.
+// Remove its automatic bed commands from each finished plate instead,
+// including in the archive supplied to the embedding application.
+function unheatedBed(file: Uint8Array): Uint8Array {
+  const files = unzipSync(file);
+  for (const [name, data] of Object.entries(files)) {
+    if (!name.endsWith('.gcode')) continue;
+    const code = strFromU8(data).replace(/^[ \t]*M(?:140|190)(?=[ \t;SR]|$).*$/gim, '');
+    files[name] = strToU8(code);
+    files[name + '.md5'] = strToU8(bytesToHex(md5(files[name])).toUpperCase());
+  }
+  return zipSync(files, { level: 4 });
+}
+
 /** `plate` is zero-based; leave it out to slice every plate. */
 export async function sliceProject(run: RunEngine, library: PresetLibrary, project: Project, options: { plate?: number; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<SliceOutcome> {
   const output = 'sliced.gcode.3mf';
@@ -43,5 +60,5 @@ export async function sliceProject(run: RunEngine, library: PresetLibrary, proje
     for (const filament of plate.filaments ?? []) if (filament.id) filamentGrams[filament.id] = (filamentGrams[filament.id] ?? 0) + (filament.total_used_g ?? 0);
     return { plate: (plate.id ?? index + 1) - 1, seconds: plate.total_predication ?? 0, grams: Object.values(filamentGrams).reduce((a, b) => a + b, 0), filamentGrams, ...(plate.warning_message ? { warning: plate.warning_message } : {}) };
   });
-  return { plates, file: reply.project };
+  return { plates, file: library.printer(project.printer).custom?.heatedBed === false ? unheatedBed(reply.project) : reply.project };
 }

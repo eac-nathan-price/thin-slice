@@ -45,7 +45,46 @@ random in a headless studio, so projects from different people can be joined.
 If your page already serves the same engine, pass its address as `engine` and it is not downloaded
 twice. `bambu-slicer.wasm` has to be beside it, under the same `?v=`.
 
-## Printing from the browser
+## Printer presets and custom machines
+
+Choose **Printer → Model** to browse by manufacturer. The nozzle selector changes the available
+processes. The studio keeps the layout relative to the bed centre when switching to or from a
+non-Bambu printer. Check the bed size, temperatures, filament and start and end commands before
+printing. Changing manufacturers resets filament overrides. Undo restores the previous setup.
+
+| Presets | Available output |
+| --- | --- |
+| Bambu Lab | Sliced 3MF and the print options below |
+| Prusa MK3S and MINI, Anker, Anycubic, Creality, Elegoo, Geeetech, Tronxy, Voron and Voxelab | **Export G-code** for the selected plate using bundled printer, process and filament profiles |
+| Snapmaker A150, A250 and A350 | Single-extruder generic Marlin G-code |
+| Ultimaker 2 and 2+ | Generic Marlin G-code with 2.85 mm filament. Requires Marlin mode |
+| Prusa MK4, MK4S, CORE One and XL, Snapmaker Artisan, J1 and U1, Ultimaker 3 and S5, MakerBot Replicator, Replicator+, Sketch and Sketch Large | Layout, slicing preview and editable projects only. Machine-specific startup, tool changes or job packaging still needed |
+
+Non-Bambu presets support one filament. Their output has been tested with the slicing engine only.
+Check machine-specific limits and any required firmware macros, particularly on Klipper machines.
+Preview-only profiles approximate the build volume with a single 0.4 mm nozzle. The raw slice
+archive is for preview and inspection. Use the indicated export action for printer files.
+
+**+ Custom printer** adds a rectangular, front-left-origin Marlin or Klipper printer. Enter the
+usable build volume, nozzle diameter (0.2–1 mm), filament diameter and heated bed setting. Blank start/end
+fields use generic homing, heating and shutdown commands. An override replaces that entire sequence.
+Check your machine's homing and levelling requirements. Unheated mode removes standard M140/M190
+commands. Review any custom macros separately. Profiles added through the interface are saved in
+this browser for this origin. Recreate a custom preset before opening its project on another device.
+
+Headless hosts can read `vendor`, `output` and `note` from `studio.printers()`. Register custom
+machines in each session before loading their projects. For example, after opening a model,
+
+```ts
+await studio.addCustomPrinter({
+  name: 'Workshop', width: 220, depth: 220, height: 250,
+  nozzle: 0.4, filament: 1.75, firmware: 'marlin', heatedBed: true,
+});
+await studio.slice(0);
+const gcode = await studio.exportGcode(0);
+```
+
+## Bambu Lab printing from the browser
 
 Choose the printer preset and nozzle, use **Slice plate** for one plate, review the toolpath,
 then choose **Print**. Changes invalidate the slice. The print copy identifies Thin Slice in
@@ -116,7 +155,7 @@ project for a printer it does not know keeps its plates and places when they fit
 slice that fails says why. All of it but measuring works headless too.
 
 Not yet: STEP files, variable layer height by hand, connectors and tilted planes when cutting, fonts
-for text, editing printer presets, saving presets of your own, thumbnails, calibration prints, and
+for text, editing existing printer presets, saving process presets, thumbnails, calibration prints, and
 cloud printing with multiple filaments or nozzles.
 
 Files are read with limits (500 MB unpacked, 10 million faces, 2,000 parts), since they can come from

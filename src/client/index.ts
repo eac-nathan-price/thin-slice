@@ -36,7 +36,12 @@ export interface StudioProjectPart {
 }
 /** What a project's names stand for: a mesh, or painting as text. The same content always has the same name unless `load` gave it another. */
 export type StudioData = { positions: Float32Array; indices: Uint32Array } | { paint: string };
-export interface StudioPrinter { name: string; model: string; nozzle: string; processes: string[]; filaments: string[]; defaultProcess: string; bed: { width: number; depth: number }; height: number }
+export interface CustomPrinter {
+  name: string; width: number; depth: number; height: number;
+  nozzle: number; filament: 1.75 | 2.85; firmware: 'marlin' | 'klipper'; heatedBed: boolean;
+  startGcode?: string; endGcode?: string;
+}
+export interface StudioPrinter { vendor: string; output: 'bambu' | 'gcode' | 'preview'; note?: string; name: string; model: string; nozzle: string; processes: string[]; filaments: string[]; defaultProcess: string; bed: { width: number; depth: number }; height: number }
 /** One setting as an interface shows it. `value` is text whatever the type. */
 export interface StudioSetting { key: string; label: string; page: string; group: string; type: 'choice' | 'switch' | 'number' | 'percent' | 'text'; unit?: string; min?: number; max?: number; choices?: [value: string, label: string][] }
 export interface StudioCatalog { beds: string[]; process: StudioSetting[]; filament: StudioSetting[] }
@@ -54,6 +59,8 @@ export interface StudioToolpath {
 export interface StudioCalls {
   summary(): StudioSummary;
   printers(): StudioPrinter[];
+  /** Register in this session and select. Returns the preset name for setPrinter. */
+  addCustomPrinter(spec: CustomPrinter): string;
   /** Every setting a project or a filament can change. */
   catalog(): StudioCatalog;
   /** A preset's own values, by setting. */
@@ -89,6 +96,8 @@ export interface StudioCalls {
   slice(plate?: number): StudioSlice;
   /** A printer-ready .gcode.3mf for the last single-plate slice, with Thin Slice as producer. */
   preparePrint(plate: number): Uint8Array;
+  /** Plain G-code for an export-capable non-Bambu printer, from a current slice. */
+  exportGcode(plate: number): Uint8Array;
   cancel(): void;
   /** The moves of a plate in the last slice. */
   toolpath(plate: number): StudioToolpath;
@@ -113,7 +122,7 @@ export interface ConnectOptions {
   engine?: string;
   timeoutMs?: number;
 }
-const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'preparePrint', 'cancel', 'toolpath', 'save'];
+const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'addCustomPrinter', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'preparePrint', 'exportGcode', 'cancel', 'toolpath', 'save'];
 
 /** Opens the studio inside `host` and resolves once it is ready. */
 export function connectStudio(host: HTMLElement, options: ConnectOptions): Promise<StudioClient> {

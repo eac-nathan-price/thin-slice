@@ -40,3 +40,7 @@
 .studio .print section{display:grid;gap:5px;background:var(--bg);padding:12px;border-radius:8px;margin-top:16px}.studio .print label{display:grid;gap:5px;margin-bottom:4px}
 .studio .print a:not(.go),.studio .print [role=alert]{color:#f0c48a}.studio .print-actions{justify-content:flex-end;margin-top:18px}.studio .print-actions>*{padding:7px 12px!important;border-radius:7px;text-decoration:none}
 .studio .print-options{display:flex;gap:6px;margin-top:14px}.studio .print-options>*{flex:1}.studio .print label{margin-top:10px}.studio .print .confirm{display:flex;align-items:start}.studio .print select{width:100%}
+.studio .printer-title{display:flex;align-items:baseline;justify-content:space-between}.studio .printer-title button{color:#f0c48a;background:none;border:0;padding:2px 0;font-size:12px}
+.studio .printer-info{margin:7px 0 0;color:#f0c48a;font-size:12px}.studio .printer-info small{display:block;font-size:12px;margin-top:3px}
+.studio .custom label{grid-template-columns:minmax(0,1fr)}.studio .custom p{color:var(--soft);margin:8px 0 12px}.studio .custom summary{cursor:pointer;color:#f0c48a;margin-top:14px}
+.studio .dimensions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.studio .custom textarea{resize:vertical;font:12px/1.4 monospace;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:7px;padding:8px}

@@ -29,8 +29,8 @@ it('identifies the printer and producer without changing any print commands', as
   expect(() => session.preparePrint(1)).toThrow(/current/);
 }, 60_000);
 
-it('has the model IDs of all bundled printers', () => {
-  expect(new Set(Object.keys(models))).toEqual(new Set(library.printers.map(p => p.model)));
+it('has the model IDs of all bundled Bambu printers', () => {
+  expect(new Set(Object.keys(models))).toEqual(new Set(library.printers.filter(p => !p.output).map(p => p.model)));
 });
 
 it('passes only absolute local print paths to Connect and encodes each argument once', () => {

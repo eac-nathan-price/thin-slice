@@ -116,7 +116,23 @@ export class StudioSession {
   /** Switches printer, keeping each filament's product where the new printer has a preset for it. */
   setPrinter(name: string): void {
     const printer = this.library.printer(name), product = (preset: string) => preset.split(' @')[0]!;
-    this.edit('Change printer', (p) => ({ ...p, printer: name, process: printer.processes.find((x) => product(x) === product(p.process)) ?? printer.defaultProcess, filaments: p.filaments.map((slot) => ({ ...slot, preset: printer.filaments.includes(slot.preset) ? slot.preset : printer.filaments.find((x) => product(x) === product(slot.preset)) ?? this.defaultFilament(name) })) }));
+    this.edit('Change printer', (p) => {
+      const previous = this.library.printer(p.printer);
+      const from = this.library.bedSize(previous), to = this.library.bedSize(printer);
+      const dx = (to.width - from.width) / 2, dy = (to.depth - from.depth) / 2;
+      const objects = (previous.output || printer.output) && (dx || dy) ? p.objects.map(o => ({
+        ...o, instances: o.instances.map(i => ({ ...i, matrix: multiply(translation(dx, dy, 0), i.matrix) })),
+      })) : p.objects;
+      const changeFamily = previous.vendor !== printer.vendor || previous.custom || printer.custom;
+      return {
+        ...p, printer: name, objects,
+        process: printer.processes.find(x => product(x) === product(p.process)) ?? printer.defaultProcess,
+        filaments: p.filaments.map(slot => ({
+          ...slot, settings: changeFamily ? {} : slot.settings,
+          preset: printer.filaments.includes(slot.preset) ? slot.preset : printer.filaments.find(x => product(x) === product(slot.preset)) ?? this.defaultFilament(name),
+        })),
+      };
+    });
   }
   /** Opens a model or project file. A project replaces an empty plate's setup; anything else is added. */
   open(fileName: string, bytes: Uint8Array): { notes: string[] } {
@@ -150,6 +166,9 @@ export class StudioSession {
   /** The same, with what to do about each. */
   issues(): Problem[] {
     const printer = this.library.printer(this.current.printer), { width, depth } = this.library.bedSize(printer), out = projectConflicts(this.library, this.current).map(({ message, refused, fix }): Problem => ({ message, stops: refused, fix }));
+    if (printer.output && (this.current.filaments.length > 1 || this.current.objects.some(o => filamentsUsed(o) > 1))) {
+      out.push({ message: 'This printer supports a single filament. Remove extra colours and filament slots before slicing.', stops: true });
+    }
     const inside = new Set<number>(), outside: { object: StudioObject; instance: Instance; clear: boolean }[] = [];
     for (const object of this.current.objects) for (const instance of object.instances) {
       const { min, max } = instanceBounds(object, instance.matrix);
@@ -162,6 +181,10 @@ export class StudioSession {
   }
   /** Slices the project as it is now. A new slice stops the one in flight. */
   async slice(plate?: number): Promise<SliceOutcome> {
+    if (this.library.printer(this.current.printer).output) {
+      const problem = this.issues().find(issue => issue.stops);
+      if (problem) throw new Error(problem.message);
+    }
     this.slicing?.abort();
     const controller = (this.slicing = new AbortController());
     const project = this.current;
@@ -170,9 +193,19 @@ export class StudioSession {
     this.last = { project, outcome };
     return outcome;
   }
+  /** Raw G-code for one plate on a compatible single-extruder printer. */
+  exportGcode(plate: number): Uint8Array {
+    const printer = this.library.printer(this.current.printer);
+    if (printer.output !== 'gcode') throw new Error('This preset does not support plain G-code export.');
+    if (this.last?.project !== this.current || !this.last.outcome.plates.some(p => p.plate === plate && p.grams > 0)) {
+      throw new Error('Slice the current plate before exporting.');
+    }
+    return new TextEncoder().encode(plateGcode(this.last.outcome.file, plate));
+  }
   /** A single reviewed plate, with Thin Slice as the producer. */
   preparePrint(plate: number): Uint8Array {
     if (this.last?.project !== this.current) throw new Error('Slice the current project before printing.');
+    if (this.library.printer(this.current.printer).output) throw new Error('Bambu printing requires a Bambu Lab printer.');
     return printFile(this.last.outcome, plate, this.library.printer(this.current.printer));
   }
   /** The moves of one plate in the last slice that finished. */

@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { IDENTITY, PresetLibrary, translation, type EngineReply, type Mesh, type Part, type PartType, type Project, type RunEngine, type Settings, type StudioObject } from '../src/core';
 const json = (name: string) => JSON.parse(readFileSync(resolve('presets', `${name}.json`), 'utf8'));
-export const library = new PresetLibrary({ index: json('index'), machine: json('machine'), process: json('process'), filament: json('filament'), options: json('options'), filamentInfo: readFileSync(resolve('presets/filament_info.json'), 'utf8') });
+export const library = new PresetLibrary({ index: json('index'), vendors: json('vendors'), machine: json('machine'), process: json('process'), filament: json('filament'), options: json('options'), filamentInfo: readFileSync(resolve('presets/filament_info.json'), 'utf8') });
 export const runEngine: RunEngine = (job) => new Promise<EngineReply>((done, fail) => {
   const child = fork(resolve('engine/run-node.cjs'), { serialization: 'advanced', stdio: 'ignore' });
-  child.once('message', (reply) => done(reply as EngineReply));
+  // Release the WASM worker threads as soon as the slice is complete.
+  child.once('message', (reply) => { done(reply as EngineReply); child.kill(); });
   child.once('error', fail);
   child.once('exit', (code) => fail(new Error(`engine process ended (${code})`)));
   child.send(job);
