@@ -74,6 +74,8 @@ export interface StudioCalls {
   load(project: StudioProject, data?: Record<string, StudioData>): string[];
   data(names: string[]): Record<string, StudioData>;
   open(name: string, bytes: Uint8Array): { notes: string[] };
+  /** Opens any mix of STL, OBJ, 3MF and zip files as one step, spread over the plates. Files that cannot be opened are named in the notes; it fails when none can. */
+  openAll(files: { name: string; bytes: Uint8Array }[]): { notes: string[] };
   setPrinter(name: string): void;
   setProcess(name: string): void;
   setFilament(slot: number, change: { preset?: string; colour?: string }): void;

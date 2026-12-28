@@ -10,6 +10,7 @@ import { printFile } from './print';
 import { readProject } from './read-project';
 import { projectConflicts } from './rules';
 import { sliceProject, type RunEngine, type SliceOutcome } from './slice';
+import { unpackModels, type NamedFile } from './unpack';
 import { translation, type Instance, type Mesh, type PaintKind, type Part, type PartType, type Project, type Settings, type StudioObject } from './types';
 
 /** Finds the object, part or instance to change by id. */
@@ -68,10 +69,14 @@ export class StudioSession {
   /** Replaces one kind of a part's painting. */
   paint(part: number, kind: PaintKind, state: number, marks: ReadonlyMap<number, string>, group?: string): void { this.editPart(state ? 'Paint' : 'Erase paint', part, ({ paint, ...p }) => { const next = withPaint(paint, kind, marks); return next ? { ...p, paint: next } : p; }, group); }
   addMesh(name: string, mesh: Mesh, plate = 0): number {
-    const bed = this.library.bedSize(this.library.printer(this.current.printer)), id = this.newId();
-    const object: StudioObject = { id, name, filament: 1, settings: {}, layerRanges: [], parts: [{ id: this.newId(), name, type: 'normal_part', mesh: seat(mesh), matrix: translation(0, 0, 0), settings: {} }], instances: [{ id: this.newId(), plate, matrix: translation(bed.width / 2, bed.depth / 2, 0), printable: true }] };
+    const object = this.meshObject(this.current, name, mesh, plate);
     this.edit(`Add ${name}`, (p) => ({ ...p, objects: [...p.objects, object] }));
-    return id;
+    return object.id;
+  }
+  /** A mesh as an object in the middle of a plate. */
+  private meshObject(project: Project, name: string, mesh: Mesh, plate = 0): StudioObject {
+    const bed = this.library.bedSize(this.library.printer(project.printer)), id = this.newId();
+    return { id, name, filament: 1, settings: {}, layerRanges: [], parts: [{ id: this.newId(), name, type: 'normal_part', mesh: seat(mesh), matrix: translation(0, 0, 0), settings: {} }], instances: [{ id: this.newId(), plate, matrix: translation(bed.width / 2, bed.depth / 2, 0), printable: true }] };
   }
   /** Adds a volume to an object: a modifier, a hole, or a support blocker or enforcer. */
   addPart(object: number, type: PartType, mesh: Mesh, name: string, at: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 }): number {
@@ -136,14 +141,39 @@ export class StudioSession {
   }
   /** Opens a model or project file. A project replaces an empty plate's setup; anything else is added. */
   open(fileName: string, bytes: Uint8Array): { notes: string[] } {
+    const { label, project, notes } = this.withFile(this.current, fileName, bytes);
+    this.edit(label, () => project);
+    return { notes };
+  }
+  /**
+   * Opens any mix of model files, and zips of them, as one step: together they are spread over as many plates as
+   * they need. A file that cannot be opened is named in the notes and the rest still open; it throws when none can.
+   */
+  openAll(files: readonly NamedFile[]): { notes: string[] } {
+    const { models, notes } = unpackModels(files), labels: string[] = [];
+    let project = this.current;
+    for (const { name, bytes } of models) {
+      try { const next = this.withFile(project, name, bytes); project = next.project; labels.push(next.label); notes.push(...next.notes); }
+      catch (error) { notes.push(`${name}: ${(error as Error).message}`); }
+    }
+    if (!labels.length) throw new Error([...new Set(notes)].join(' ') || 'Open an STL, OBJ or 3MF file, or a zip of them.');
+    // Each mesh lands in the middle of the first plate, on top of the last one.
+    if (labels.length > 1) {
+      try { project = arrange(project, { bed: this.library.bedSize(this.library.printer(project.printer)), newId: () => this.newId() }); }
+      catch (error) { notes.push((error as Error).message); }
+    }
+    this.edit(labels.length === 1 ? labels[0]! : `Open ${labels.length} files`, () => project);
+    return { notes: [...new Set(notes)] };
+  }
+  /** A project with one more file in it. */
+  private withFile(p: Project, fileName: string, bytes: Uint8Array): { label: string; project: Project; notes: string[] } {
     const name = fileName.replace(/\.[^.]+$/, ''), kind = fileName.toLowerCase().split('.').pop();
-    if (kind === 'stl') { this.addMesh(name, readStl(bytes)); return { notes: [] }; }
-    if (kind === 'obj') { this.addMesh(name, readObj(bytes)); return { notes: [] }; }
+    if (kind === 'stl' || kind === 'obj') return { label: `Add ${name}`, project: { ...p, objects: [...p.objects, this.meshObject(p, name, kind === 'stl' ? readStl(bytes) : readObj(bytes))] }, notes: [] };
     if (kind !== '3mf') throw new Error('Open an STL, OBJ or 3MF file.');
     const opened = readProject(this.library, bytes);
     const objects = opened.objects.map((o) => ({ ...o, id: this.newId(), parts: o.parts.map((x) => ({ ...x, id: this.newId() })), instances: o.instances.map((x) => ({ ...x, id: this.newId() })) }));
-    const empty = !this.current.objects.length;
-    this.edit(`Open ${name}`, (p) => {
+    const empty = !p.objects.length;
+    const merge = (): Project => {
       const filled = { ...p, objects: [...p.objects, ...objects] };
       if (empty && opened.setup) return { ...filled, ...opened.setup, name: opened.name || name, plates: opened.plates.map((plate) => ({ ...plate, id: this.newId() })) };
       const most = Math.min(16, Math.max(...objects.map(filamentsUsed)));
@@ -158,8 +188,8 @@ export class StudioSession {
         if (laid.every((o) => o.instances.every((i) => { const { min, max } = instanceBounds(o, i.matrix); return min[0] >= 0 && min[1] >= 0 && max[0] <= bed.width && max[1] <= bed.depth; }))) return { ...p, objects: laid, filaments: slots, name: opened.name || name, plates: opened.plates.map((plate) => ({ ...plate, id: this.newId() })) };
       }
       return arrange({ ...filled, filaments: slots, name: p.name || name, objects: filled.objects.map((o) => (objects.includes(o) ? { ...o, instances: o.instances.map((i) => ({ ...i, plate: 0 })) } : o)) }, { bed, newId: () => this.newId() });
-    });
-    return { notes: opened.notes };
+    };
+    return { label: `Open ${name}`, project: merge(), notes: opened.notes };
   }
   /** What stops the project from slicing, or will be changed by the engine, in plain words. */
   problems(): string[] { return this.issues().map((issue) => issue.message); }

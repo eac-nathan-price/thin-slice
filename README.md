@@ -23,6 +23,8 @@ await studio.open('part.stl', bytes);
 const { plates, file } = await studio.slice();
 ```
 
+`openAll` takes any mix of STL, OBJ, 3MF and zip files at once and spreads them over the plates.
+
 `StudioCalls` and `StudioEvents` in `src/client/index.ts` list everything it can do: shapes, volumes,
 text, cutting, painting, arranging, every setting with its label and type (`catalog`), what is wrong
 and what fixes it (`problems`), and the moves of a sliced plate (`toolpath`).
@@ -146,7 +148,7 @@ If you also send `Cross-Origin-Embedder-Policy`, send it with an `engine` of you
 
 ## What works, and what does not yet
 
-Works: STL, OBJ and 3MF files; all bundled printers, processes and filaments; plates, arranging,
+Works: STL, OBJ and 3MF files, opened together in any mix, from a zip or a dropped folder; all bundled printers, processes and filaments; plates, arranging,
 move, rotate, scale; modifiers, cut-outs, support blockers and enforcers; painting colours, supports,
 seams and fuzzy skin with a brush or by face; cutting; raised and cut-in text; measuring; settings per
 project, object, part, height range and filament; slicing in the browser; toolpath preview; saving
