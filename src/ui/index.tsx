@@ -24,7 +24,7 @@ export async function mountStudio(host: HTMLElement, options: StudioOptions): Pr
   const library = await loadPresets(`${options.base}presets/`);
   restorePrinters(library);
   const session = new StudioSession({ library, engine: browserEngine(`${options.base}engine/`, (fraction) => { report(fraction); options.onProgress?.(fraction); }, options.engine), ...(options.printer ? { printer: options.printer } : {}) });
-  for (const file of options.files ?? []) session.open(file.name, file.bytes);
+  if (options.files?.length) session.openAll(options.files);
   render(<App session={session} canSlice={canSlice()} onProgress={(listener) => { report = listener; }} {...(options.onSliced ? { onSliced: options.onSliced } : {})} {...(options.onSave ? { onSave: options.onSave } : {})} />, host);
   return { session, unmount: () => { session.cancel(); render(null, host); } };
 }

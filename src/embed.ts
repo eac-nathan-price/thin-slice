@@ -44,7 +44,7 @@ export function serve(session: StudioSession, port: MessagePort): <K extends key
     problems: () => session.issues(), clear: (printer) => session.clear(printer),
     project: () => documents.write(session.project), data: (names) => documents.data(names),
     load: (project, data) => { const next = documents.read(session.project, project, data); if (Array.isArray(next)) return next; session.load(next); return []; },
-    open: (name, bytes) => session.open(name, bytes), setPrinter: (name) => session.setPrinter(name),
+    open: (name, bytes) => session.open(name, bytes), openAll: (files) => session.openAll(files), setPrinter: (name) => session.setPrinter(name),
     setProcess: (process) => { if (!session.library.printer(session.project.printer).processes.includes(process)) throw new Error(`This printer has no process "${process}".`); session.edit('Process', (p) => ({ ...p, process })); },
     setFilament: (slot, change) => { check(Number.isInteger(slot) && slot >= 1 && slot <= 16, 'A project has 1 to 16 filaments.'); if (change.preset && !session.library.printer(session.project.printer).filaments.includes(change.preset)) throw new Error(`This printer has no filament "${change.preset}".`); if (change.colour && !/^#[0-9a-f]{6}$/i.test(change.colour)) throw new Error('A colour is #RRGGBB.'); session.edit('Filament', (p) => { const filaments = [...p.filaments]; while (filaments.length < slot) filaments.push({ ...filaments[0]! }); filaments[slot - 1] = { ...filaments[slot - 1]!, ...change }; return { ...p, filaments }; }); },
     set: (change, id) => {

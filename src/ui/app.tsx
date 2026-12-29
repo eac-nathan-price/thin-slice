@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import * as THREE from 'three';
 import { boxMesh, coneMesh, cylinderMesh, FILAMENT_ROWS, filamentOption, filamentsUsed, filamentValue, instanceBounds, PAGES, plateGcode, processRows, readToolpath, sphereMesh, valueAt, writeProject, type Mesh, type Page, type PartType, type Project, type Settings, type SliceOutcome, type StudioSession, type Toolpath } from '../core';
+import { droppedFiles } from './dropped';
 import { Icon, IconButton, IconMenu, type IconName } from './icons';
 import { PrinterSetup } from './printer';
 import { PrintDialog } from './print';
@@ -58,7 +59,12 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
     catch (error) { if ((error as Error).name !== 'AbortError') setNotice((error as Error).message); }
     finally { setProgress(undefined); }
   };
-  const open = async (list: FileList | File[] | null) => { for (const file of list ?? []) { const bytes = new Uint8Array(await file.arrayBuffer()); attempt(() => { const { notes } = session.open(file.name, bytes); if (notes.length) setNotice(notes.join(' ')); }); } };
+  const open = async (list: File[]) => {
+    if (!list.length) return;
+    const read: { name: string; bytes: Uint8Array }[] = [];
+    try { for (const file of list) read.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }); } catch (error) { setNotice((error as Error).message); return; }
+    attempt(() => { const { notes } = session.openAll(read); if (notes.length) setNotice(notes.join(' ')); });
+  };
   const save = () => attempt(() => { const name = `${project.name || 'project'}.3mf`, file = writeProject(session.library, project); if (onSave) onSave(name, file); else download(name, file); });
   const remove = () => { if (!selection) return; session.remove([selection.part ?? (object && object.instances.length > 1 && selection.instance ? selection.instance : selection.object)]); };
   const copy = () => { if (!object || !instance) return; const id = session.newId(); session.editObject('Duplicate', object.id, (o) => ({ ...o, instances: [...o.instances, { ...instance, id, matrix: instance.matrix.map((v, i) => (i === 12 ? v + 25 : v)) }] })); select({ object: object.id, instance: id }); };
@@ -80,7 +86,7 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
   useEffect(() => { if (filament !== undefined && filament >= project.filaments.length) setFilament(undefined); }, [filament, project.filaments.length]);
 
   return (
-    <div class="studio" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void open(e.dataTransfer?.files ?? null); }}>
+    <div class="studio" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer) void droppedFiles(e.dataTransfer).then(open); }}>
       <header>
         <strong class="brand">Thin Slice</strong>
         <IconButton icon="open" label="Open" keys="Ctrl+O" onClick={() => files.current?.click()} /><IconButton icon="save" label="Save" tip="Save project" keys="Ctrl+S" onClick={save} disabled={!project.objects.length} /><span class="rule" />
@@ -98,7 +104,7 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
         </> : <><progress value={progress} aria-label="Slicing" /><IconButton icon="stop" label="Stop" tip="Stop slicing" onClick={() => session.cancel()} /></>}
         <IconButton icon="fullscreen" label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : host.current!.closest('.studio')!.requestFullscreen())} />
         <a href="./source.tar.gz" download title="Free software under the GNU AGPL 3.0. Not made by Bambu Lab.">Source</a>
-        <input ref={files} type="file" hidden multiple accept=".stl,.obj,.3mf" aria-label="Open files" onChange={(e) => { void open([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
+        <input ref={files} type="file" hidden multiple accept=".stl,.obj,.3mf,.zip" aria-label="Open files" onChange={(e) => { void open([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
       </header>
       {!output && printing && result && sliced && <PrintDialog session={session} result={result} single={sliced.outcome.plates.length === 1} close={() => setPrinting(false)} download={download} />}
       <aside>
