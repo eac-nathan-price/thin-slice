@@ -46,7 +46,7 @@ export interface StudioPrinter { vendor: string; output: 'bambu' | 'gcode' | 'pr
 export interface StudioSetting { key: string; label: string; page: string; group: string; type: 'choice' | 'switch' | 'number' | 'percent' | 'text'; unit?: string; min?: number; max?: number; choices?: [value: string, label: string][] }
 export interface StudioCatalog { beds: string[]; process: StudioSetting[]; filament: StudioSetting[] }
 /** `stops` is true when the project will not slice as it is. `fix` holds the project settings that resolve it. */
-export interface StudioProblem { message: string; stops: boolean; fix?: Record<string, string>; object?: number }
+export interface StudioProblem { message: string; stops: boolean; fix?: Record<string, string>; object?: number; /** The plate it is on, when it keeps only that plate from slicing. */ plate?: number }
 /** Painted faces by state, as loose triangles in the part's own coordinates: nine numbers each. */
 export type StudioPainted = { state: number; positions: Float32Array }[];
 /** `at` is in the part's own coordinates, on its face number `face`. `radius` is in millimetres as printed; `scale` is the part's size on the plate. */
