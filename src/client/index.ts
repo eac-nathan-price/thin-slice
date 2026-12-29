@@ -124,7 +124,8 @@ export interface ConnectOptions {
   engine?: string;
   timeoutMs?: number;
 }
-const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'addCustomPrinter', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'preparePrint', 'exportGcode', 'cancel', 'toolpath', 'save'];
+/** Every call, spelled out as keys so that leaving one out does not compile. */
+const CALLS = Object.keys({ summary: 1, printers: 1, addCustomPrinter: 1, catalog: 1, preset: 1, problems: 1, clear: 1, project: 1, load: 1, data: 1, open: 1, openAll: 1, setPrinter: 1, setProcess: 1, setFilament: 1, set: 1, addShape: 1, addVolume: 1, addText: 1, remove: 1, cut: 1, paint: 1, painted: 1, arrange: 1, undo: 1, redo: 1, slice: 1, preparePrint: 1, exportGcode: 1, cancel: 1, toolpath: 1, save: 1 } satisfies Record<keyof StudioCalls, 1>);
 
 /** Opens the studio inside `host` and resolves once it is ready. */
 export function connectStudio(host: HTMLElement, options: ConnectOptions): Promise<StudioClient> {
