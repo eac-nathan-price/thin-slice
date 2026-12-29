@@ -1,7 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import * as THREE from 'three';
-import { BEDS, boxMesh, coneMesh, cylinderMesh, FILAMENT_ROWS, filamentOption, filamentsUsed, filamentValue, instanceBounds, PAGES, plateGcode, processRows, readToolpath, sphereMesh, valueAt, writeProject, type Mesh, type Page, type PartType, type Project, type Settings, type SliceOutcome, type StudioSession, type Toolpath } from '../core';
+import { boxMesh, coneMesh, cylinderMesh, FILAMENT_ROWS, filamentOption, filamentsUsed, filamentValue, instanceBounds, PAGES, plateGcode, processRows, readToolpath, sphereMesh, valueAt, writeProject, type Mesh, type Page, type PartType, type Project, type Settings, type SliceOutcome, type StudioSession, type Toolpath } from '../core';
+import { droppedFiles } from './dropped';
 import { Icon, IconButton, IconMenu, type IconName } from './icons';
+import { PrinterSetup } from './printer';
+import { PrintDialog } from './print';
 import { CutBar, MeasureBar, PaintBar, TextBar } from './tools';
 import { featureColour, Viewport, type Selection, type Tool } from './viewport';
 
@@ -24,17 +27,21 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
   const [plate, setPlate] = useState(0);
   const [mode, setMode] = useState<'prepare' | 'preview'>('prepare');
   const [sliced, setSliced] = useState<{ outcome: SliceOutcome; project: Project }>();
+  const [printing, setPrinting] = useState(false);
   const [progress, setProgress] = useState<number>();
   const [notice, setNotice] = useState('');
   const [path, setPath] = useState<Toolpath>();
   const host = useRef<HTMLDivElement>(null), view = useRef<Viewport>(null), files = useRef<HTMLInputElement>(null);
   const project = session.project, current = sliced?.project === project;
+  const output = session.library.printer(project.printer).output;
   const result = current ? sliced.outcome.plates.find((p) => p.plate === plate) : undefined;
+  useEffect(() => { setPrinting(false); }, [project, plate, sliced]);
   const object = project.objects.find((o) => o.id === selection?.object), part = object?.parts.find((p) => p.id === selection?.part), instance = object?.instances.find((i) => i.id === (selection?.instance ?? object.instances[0]?.id));
 
   // Before the first paint: a host can change the project as soon as the studio is mounted.
   useLayoutEffect(() => session.subscribe(() => redraw(0)), [session]);
   useEffect(() => { const v = new Viewport(host.current!, session); view.current = v; v.onselect = select; v.setTool('move'); return () => v.dispose(); }, [session]);
+  useEffect(() => { view.current?.view('home', plate); }, [project.printer]);
   useLayoutEffect(() => { view.current?.select(selection); }, [selection]);
   useEffect(() => { if (plate >= project.plates.length) setPlate(project.plates.length - 1); }, [project.plates.length, plate]);
   useEffect(() => { if (selection && !object) select(undefined); }, [selection, object]);
@@ -52,7 +59,12 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
     catch (error) { if ((error as Error).name !== 'AbortError') setNotice((error as Error).message); }
     finally { setProgress(undefined); }
   };
-  const open = async (list: FileList | File[] | null) => { for (const file of list ?? []) { const bytes = new Uint8Array(await file.arrayBuffer()); attempt(() => { const { notes } = session.open(file.name, bytes); if (notes.length) setNotice(notes.join(' ')); }); } };
+  const open = async (list: File[]) => {
+    if (!list.length) return;
+    const read: { name: string; bytes: Uint8Array }[] = [];
+    try { for (const file of list) read.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }); } catch (error) { setNotice((error as Error).message); return; }
+    attempt(() => { const { notes } = session.openAll(read); if (notes.length) setNotice(notes.join(' ')); });
+  };
   const save = () => attempt(() => { const name = `${project.name || 'project'}.3mf`, file = writeProject(session.library, project); if (onSave) onSave(name, file); else download(name, file); });
   const remove = () => { if (!selection) return; session.remove([selection.part ?? (object && object.instances.length > 1 && selection.instance ? selection.instance : selection.object)]); };
   const copy = () => { if (!object || !instance) return; const id = session.newId(); session.editObject('Duplicate', object.id, (o) => ({ ...o, instances: [...o.instances, { ...instance, id, matrix: instance.matrix.map((v, i) => (i === 12 ? v + 25 : v)) }] })); select({ object: object.id, instance: id }); };
@@ -60,7 +72,7 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
   useEffect(() => {
     const root = host.current!.closest<HTMLElement>('.studio')!;
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest?.('input,select,textarea') || root.querySelector(':popover-open')) return;
+      if ((e.target as HTMLElement).closest?.('input,select,textarea') || root.querySelector(':popover-open, dialog[open]')) return;
       const k = e.key.toLowerCase(), command = e.ctrlKey || e.metaKey;
       const run: (() => void) | undefined = command
         ? { z: () => (e.shiftKey ? session.redo() : session.undo()), y: () => session.redo(), o: () => files.current?.click(), s: save, d: copy, r: () => void slice(plate) }[k]
@@ -74,7 +86,7 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
   useEffect(() => { if (filament !== undefined && filament >= project.filaments.length) setFilament(undefined); }, [filament, project.filaments.length]);
 
   return (
-    <div class="studio" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void open(e.dataTransfer?.files ?? null); }}>
+    <div class="studio" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer) void droppedFiles(e.dataTransfer).then(open); }}>
       <header>
         <strong class="brand">Thin Slice</strong>
         <IconButton icon="open" label="Open" keys="Ctrl+O" onClick={() => files.current?.click()} /><IconButton icon="save" label="Save" tip="Save project" keys="Ctrl+S" onClick={save} disabled={!project.objects.length} /><span class="rule" />
@@ -83,12 +95,18 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
         {progress === undefined ? <>
           <IconButton icon="slice" label={`Slice plate ${plate + 1}`} keys="Ctrl+R" class="go" disabled={!canSlice || !project.objects.length} onClick={() => void slice(plate)}>Slice plate {plate + 1}</IconButton>
           {project.plates.length > 1 && <IconButton icon="slice" label="Slice all" tip="Slice every plate" disabled={!canSlice} onClick={() => void slice()}>Slice all</IconButton>}
+          {output === 'gcode' ? <IconButton icon="export" label="Export G-code" disabled={!result?.grams}
+            onClick={() => attempt(() => download(`${project.name || 'print'}-plate-${plate + 1}.gcode`, session.exportGcode(plate)))}>Export G-code</IconButton>
+            : output === 'preview' ? <small>Preview only</small> : <>
+          <IconButton icon="cloud" label="Print plate" disabled={!result?.grams} onClick={() => setPrinting(true)}>Print</IconButton>
           <IconButton icon="export" label="Export print file" disabled={!current} onClick={() => sliced && download(`${project.name || 'print'}.gcode.3mf`, sliced.outcome.file)} />
+          </>}
         </> : <><progress value={progress} aria-label="Slicing" /><IconButton icon="stop" label="Stop" tip="Stop slicing" onClick={() => session.cancel()} /></>}
         <IconButton icon="fullscreen" label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : host.current!.closest('.studio')!.requestFullscreen())} />
         <a href="./source.tar.gz" download title="Free software under the GNU AGPL 3.0. Not made by Bambu Lab.">Source</a>
-        <input ref={files} type="file" hidden multiple accept=".stl,.obj,.3mf" aria-label="Open files" onChange={(e) => { void open([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
+        <input ref={files} type="file" hidden multiple accept=".stl,.obj,.3mf,.zip" aria-label="Open files" onChange={(e) => { void open([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
       </header>
+      {!output && printing && result && sliced && <PrintDialog session={session} result={result} single={sliced.outcome.plates.length === 1} close={() => setPrinting(false)} download={download} />}
       <aside>
         <Setup session={session} editing={filament} onEdit={setFilament} />
         {filament !== undefined && project.filaments[filament] ? <FilamentSettings session={session} at={filament} onClose={() => setFilament(undefined)} /> : <Process session={session} object={object} part={part} />}
@@ -135,20 +153,16 @@ export function App({ session, canSlice, onProgress, onSliced, onSave }: StudioP
 }
 
 function Setup({ session, editing, onEdit }: { session: StudioSession; editing: number | undefined; onEdit: (at: number | undefined) => void }) {
-  const { project, library } = session, printer = library.printer(project.printer), models = [...new Set(library.printers.map((p) => p.model))];
+  const { project, library } = session, printer = library.printer(project.printer);
   const change = (at: number, next: Partial<Project['filaments'][number]>, group?: string) => session.edit('Filament', (p) => ({ ...p, filaments: p.filaments.map((f, i) => (i === at ? { ...f, ...next } : f)) }), group);
-  const pick = (model: string, nozzle: string) => { const list = library.printers.filter((p) => p.model === model); session.setPrinter((list.find((p) => p.nozzle === nozzle) ?? list[0]!).name); };
   return <section>
-    <h2>Printer</h2>
-    <label>Model<select value={printer.model} onChange={(e) => pick(e.currentTarget.value, printer.nozzle)}>{models.map((m) => <option>{m}</option>)}</select></label>
-    <label>Nozzle<select value={printer.nozzle} onChange={(e) => pick(printer.model, e.currentTarget.value)}>{library.printers.filter((p) => p.model === printer.model).map((p) => <option value={p.nozzle}>{p.nozzle} mm</option>)}</select></label>
-    <label>Plate<select value={project.bedType} onChange={(e) => { const bedType = e.currentTarget.value; session.edit('Plate type', (p) => ({ ...p, bedType })); }}>{BEDS.map((b) => <option>{b}</option>)}</select></label>
+    <PrinterSetup session={session} />
     <h2>Filaments</h2>
     {project.filaments.map((f, i) => <div class="slot"><input type="color" aria-label={`Filament ${i + 1} colour`} value={f.colour} onInput={(e) => change(i, { colour: e.currentTarget.value }, `colour-${i}`)} />
       <select aria-label={`Filament ${i + 1}`} value={f.preset} onChange={(e) => change(i, { preset: e.currentTarget.value, settings: {} })}>{printer.filaments.map((name) => <option value={name}>{short(name)}</option>)}</select>
       <IconButton icon="settings" label={`Filament ${i + 1} settings`} tip={Object.keys(f.settings).length ? 'Filament settings, edited' : 'Filament settings'} class={Object.keys(f.settings).length ? 'edited' : ''} aria-pressed={editing === i} onClick={() => onEdit(editing === i ? undefined : i)} />
       {project.filaments.length > 1 && i === project.filaments.length - 1 && <IconButton icon="close" label={`Remove filament ${i + 1}`} tip={project.objects.some((o) => filamentsUsed(o) > i) ? 'In use, so it cannot be removed' : 'Remove filament'} disabled={project.objects.some((o) => filamentsUsed(o) > i)} onClick={() => session.edit('Remove filament', (p) => ({ ...p, filaments: p.filaments.slice(0, -1) }))} />}</div>)}
-    {project.filaments.length < 16 && <IconButton icon="add" label="Add filament" onClick={() => session.edit('Add filament', (p) => ({ ...p, filaments: [...p.filaments, { ...p.filaments[0]!, colour: ['#c12e1f', '#0a2ca5', '#f4ee2a', '#2f7f4a'][(p.filaments.length - 1) % 4]! }] }))}>Add filament</IconButton>}
+    {!printer.output && project.filaments.length < 16 && <IconButton icon="add" label="Add filament" onClick={() => session.edit('Add filament', (p) => ({ ...p, filaments: [...p.filaments, { ...p.filaments[0]!, colour: ['#c12e1f', '#0a2ca5', '#f4ee2a', '#2f7f4a'][(p.filaments.length - 1) % 4]! }] }))}>Add filament</IconButton>}
   </section>;
 }
 
@@ -169,7 +183,7 @@ function FilamentSettings({ session, at, onClose }: { session: StudioSession; at
   return <section class="process">
     <h2>Filament {at + 1}: {short(slot.preset)}</h2>
     <IconButton icon="back" label="Back to process settings" onClick={onClose}>Back to process settings</IconButton>
-    <div class="settings">{FILAMENT_ROWS.map(([group, keys]) => <><h3>{group}</h3>{keys.map(([key, label]) => <Setting key={key} label={label} option={filamentOption(library, key)} value={filamentValue(library, slot, key)} own={slot.settings[key] !== undefined}
+    <div class="settings">{FILAMENT_ROWS.filter(([group]) => group !== 'Bed temperature' || library.printer(project.printer).custom?.heatedBed !== false).map(([group, keys]) => <><h3>{group}</h3>{keys.map(([key, label]) => <Setting key={key} label={label} option={filamentOption(library, key)} value={filamentValue(library, slot, key)} own={slot.settings[key] !== undefined}
       set={(value) => session.edit('Filament setting', (p) => ({ ...p, filaments: p.filaments.map((f, i) => (i === at ? { ...f, settings: changed(f.settings, key, value) } : f)) }))} />)}</>)}</div>
   </section>;
 }

@@ -44,7 +44,8 @@ describe('a project as plain data', () => {
     expect(await two.api.load(plain, await one.api.data(rest))).toEqual([]);
     expect(await two.api.project()).toEqual(plain);
     expect(two.session.project.objects).toEqual(one.session.project.objects);
-    expect(writeProject(library, two.session.project)).toEqual(writeProject(library, one.session.project));
+    // What is in the files: a zip also keeps the time each was written.
+    expect(unzipSync(writeProject(library, two.session.project))).toEqual(unzipSync(writeProject(library, one.session.project)));
     expect([two.session.undoLabel, two.session.redoLabel]).toEqual([undefined, undefined]);
   });
   it('names the same content the same, keeps names it was given, and answers their data', async () => {
@@ -223,7 +224,7 @@ describe('calls for an interface of your own', () => {
     expect(problem).toMatchObject({ stops: true, fix: { sparse_infill_pattern: 'zig-zag' } });
     await api.set(problem!.fix!);
     move(cube, 400);
-    expect(await api.problems()).toEqual([{ message: 'Cube is outside the build plate.', stops: true, object: cube }]);
+    expect(await api.problems()).toEqual([{ message: 'Cube is outside the build plate.', stops: true, object: cube, plate: 0 }]);
     const second = await api.addShape('cube', [20, 20, 20]);
     expect(await api.problems()).toMatchObject([{ stops: false, object: cube }]);
     move(second, 0);
@@ -235,6 +236,7 @@ describe('calls for an interface of your own', () => {
     await expect(api.toolpath(0)).rejects.toThrow('Nothing has been sliced yet.');
     await api.addShape('cube', [20, 20, 5]);
     const { file } = await api.slice(0), path = await api.toolpath(0);
+    expect((await api.preparePrint(0)).length).toBeGreaterThan(1000);
     expect(file.length).toBeGreaterThan(1000);
     expect(path.layers.at(-1)!.z).toBeCloseTo(5, 1);
     expect(path.starts).toHaveLength(path.feature.length * 3);
@@ -270,4 +272,14 @@ describe('a project file for presets this library lacks', () => {
     expect(busy.project.plates).toHaveLength(1);
     expect(plateOrigin(1, 3, { width: 256, depth: 256 }).x).toBeGreaterThan(256);
   });
+});
+
+it('registers and selects a custom machine through the client API', async () => {
+  const { api } = headless();
+  const name = await api.addCustomPrinter({ name: 'Desk', width: 180, depth: 200, height: 150, nozzle: 0.4, filament: 1.75, heatedBed: true, firmware: 'marlin' });
+  expect((await api.summary()).printer).toBe(name);
+  const printers = await api.printers();
+  expect(printers.find(p => p.name === name)).toMatchObject({ vendor: 'Custom', output: 'gcode', bed: { width: 180, depth: 200 } });
+  expect(printers.find(p => p.model === 'MakerBot Sketch')?.output).toBe('preview');
+  await expect(api.exportGcode(0)).rejects.toThrow(/Slice/);
 });

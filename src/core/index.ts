@@ -8,6 +8,7 @@ export * from './rules';
 export * from './geometry';
 export * from './mesh-files';
 export * from './read-project';
+export * from './unpack';
 export * from './arrange';
 export * from './gcode';
 export * from './cut';

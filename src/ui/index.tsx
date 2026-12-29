@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { StudioSession, type SliceOutcome } from '../core';
 import { browserEngine, canSlice, loadPresets } from '../engine/browser';
+import { restorePrinters } from './printer';
 import { App } from './app';
 import './style.css';
 export interface StudioOptions {
@@ -21,8 +22,9 @@ export interface MountedStudio { session: StudioSession; unmount(): void }
 export async function mountStudio(host: HTMLElement, options: StudioOptions): Promise<MountedStudio> {
   let report: (fraction: number) => void = () => undefined;
   const library = await loadPresets(`${options.base}presets/`);
+  restorePrinters(library);
   const session = new StudioSession({ library, engine: browserEngine(`${options.base}engine/`, (fraction) => { report(fraction); options.onProgress?.(fraction); }, options.engine), ...(options.printer ? { printer: options.printer } : {}) });
-  for (const file of options.files ?? []) session.open(file.name, file.bytes);
+  if (options.files?.length) session.openAll(options.files);
   render(<App session={session} canSlice={canSlice()} onProgress={(listener) => { report = listener; }} {...(options.onSliced ? { onSliced: options.onSliced } : {})} {...(options.onSave ? { onSave: options.onSave } : {})} />, host);
   return { session, unmount: () => { session.cancel(); render(null, host); } };
 }

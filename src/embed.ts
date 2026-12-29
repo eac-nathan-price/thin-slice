@@ -20,7 +20,7 @@ const check: (fine: unknown, message: string) => asserts fine = (fine, message) 
 const finite = (...values: number[]) => values.every(Number.isFinite);
 /** Arrays made for one answer are handed over instead of copied. Every other answer may hold the session's own, which must stay. */
 const HANDED: { [K in keyof StudioCalls]?: (value: ReturnType<StudioCalls[K]>) => ArrayBufferLike[] } = {
-  save: (file) => [file.buffer], paint: (painted) => painted.map((p) => p.positions.buffer), painted: (painted) => painted.map((p) => p.positions.buffer),
+  exportGcode: (file) => [file.buffer], preparePrint: (file) => [file.buffer], save: (file) => [file.buffer], paint: (painted) => painted.map((p) => p.positions.buffer), painted: (painted) => painted.map((p) => p.positions.buffer),
   toolpath: ({ starts, ends, feature, filament, width, height, speed }: StudioToolpath) => [starts, ends, feature, filament, width, height, speed].map((list) => list.buffer),
 };
 export function serve(session: StudioSession, port: MessagePort): <K extends keyof StudioEvents>(event: K, value: StudioEvents[K]) => void {
@@ -37,13 +37,14 @@ export function serve(session: StudioSession, port: MessagePort): <K extends key
   const painting = (part: Part, kind: StudioPaintKind): StudioPainted => { check(PAINT_KINDS.includes(kind), `Unknown painting "${kind}".`); return paintedFaces(part.mesh, part.paint?.[kind]); };
   const documents = new Documents(session.library);
   const calls: { [K in keyof StudioCalls]: (...args: Parameters<StudioCalls[K]>) => ReturnType<StudioCalls[K]> | Promise<ReturnType<StudioCalls[K]>> } = {
-    summary, printers: () => session.library.printers.map((p) => { const { name, model, nozzle, processes, filaments, defaultProcess, height } = p; return { name, model, nozzle, processes, filaments, defaultProcess, bed: session.library.bedSize(p), height }; }),
+    summary, printers: () => session.library.printers.map((p) => { const { name, model, nozzle, processes, filaments, defaultProcess, height } = p; return { vendor: p.vendor ?? 'Bambu Lab', output: p.output ?? 'bambu', note: p.note, name, model, nozzle, processes, filaments, defaultProcess, bed: session.library.bedSize(p), height }; }),
+    addCustomPrinter: (spec) => { const { name } = session.library.addCustomPrinter(spec); session.setPrinter(name); return name; },
     catalog: () => catalog(session.library),
     preset: (kind, name) => { check(kind === 'process' || kind === 'filament', `Unknown kind of preset "${kind}".`); return Object.fromEntries(Object.entries(settingsOf(session.library.resolve(kind, name))).map(([key, value]) => { const one = (Array.isArray(value) ? value[0] : value) ?? ''; return [key, one === 'nil' ? '' : one]; })); },
     problems: () => session.issues(), clear: (printer) => session.clear(printer),
     project: () => documents.write(session.project), data: (names) => documents.data(names),
     load: (project, data) => { const next = documents.read(session.project, project, data); if (Array.isArray(next)) return next; session.load(next); return []; },
-    open: (name, bytes) => session.open(name, bytes), setPrinter: (name) => session.setPrinter(name),
+    open: (name, bytes) => session.open(name, bytes), openAll: (files) => session.openAll(files), setPrinter: (name) => session.setPrinter(name),
     setProcess: (process) => { if (!session.library.printer(session.project.printer).processes.includes(process)) throw new Error(`This printer has no process "${process}".`); session.edit('Process', (p) => ({ ...p, process })); },
     setFilament: (slot, change) => { check(Number.isInteger(slot) && slot >= 1 && slot <= 16, 'A project has 1 to 16 filaments.'); if (change.preset && !session.library.printer(session.project.printer).filaments.includes(change.preset)) throw new Error(`This printer has no filament "${change.preset}".`); if (change.colour && !/^#[0-9a-f]{6}$/i.test(change.colour)) throw new Error('A colour is #RRGGBB.'); session.edit('Filament', (p) => { const filaments = [...p.filaments]; while (filaments.length < slot) filaments.push({ ...filaments[0]! }); filaments[slot - 1] = { ...filaments[slot - 1]!, ...change }; return { ...p, filaments }; }); },
     set: (change, id) => {
@@ -69,7 +70,7 @@ export function serve(session: StudioSession, port: MessagePort): <K extends key
       return painting(partOf(id), kind);
     },
     remove: (ids) => session.remove(ids), arrange: () => session.arrange(), undo: () => session.undo(), redo: () => session.redo(),
-    slice: (plate) => session.slice(plate), cancel: () => session.cancel(), toolpath: (plate) => session.toolpath(plate), save: () => writeProject(session.library, session.project),
+    slice: (plate) => session.slice(plate), preparePrint: (plate) => session.preparePrint(plate), exportGcode: (plate) => session.exportGcode(plate), cancel: () => session.cancel(), toolpath: (plate) => session.toolpath(plate), save: () => writeProject(session.library, session.project),
   };
   port.onmessage = async ({ data: { id, method, args } }) => {
     try { if (!Object.hasOwn(calls, method)) throw new Error(`Unknown call "${method}".`); const value = await (calls[method as keyof StudioCalls] as (...a: unknown[]) => unknown)(...args); port.postMessage({ id, value }, (HANDED[method as keyof StudioCalls] as ((v: unknown) => Transferable[]) | undefined)?.(value) ?? []); }

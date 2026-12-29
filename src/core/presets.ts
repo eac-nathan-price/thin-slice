@@ -1,7 +1,11 @@
+import { addTemplates, customPrinter } from './printers';
+import type { CustomPrinter } from '../client';
+
 export type Value = string | string[];
 export type Preset = Record<string, Value>;
 export type PresetKind = 'machine' | 'process' | 'filament';
 export interface PrinterEntry {
+  vendor?: string; output?: 'gcode' | 'preview'; custom?: CustomPrinter; note?: string;
   name: string; model: string; nozzle: string; bed: string[]; height: number; extruders: number;
   defaultProcess: string; defaultFilaments: string[]; processes: string[]; filaments: string[];
 }
@@ -11,6 +15,7 @@ export interface OptionInfo {
   fallback?: string; min?: number; max?: number; choices?: [string, string][];
 }
 export interface PresetData {
+  vendors?: { printers: PrinterEntry[] } & Record<PresetKind, Record<string, Preset>>;
   index: { version: number; source: string; printers: PrinterEntry[] };
   machine: Record<string, Preset>; process: Record<string, Preset>; filament: Record<string, Preset>;
   options: Record<string, OptionInfo>; filamentInfo: string;
@@ -22,7 +27,18 @@ const OLD = ['layer_time_smoothing', 'layer_time_smoothing_threshold', 'only_one
 
 export class PresetLibrary {
   private readonly resolved = new Map<string, Preset>();
-  constructor(readonly data: PresetData) {}
+  readonly data: PresetData;
+  constructor(data: PresetData) {
+    const { vendors, ...base } = data;
+    this.data = {
+      ...base, index: { ...data.index, printers: [...data.index.printers, ...(vendors?.printers ?? [])] },
+      machine: { ...data.machine, ...vendors?.machine },
+      process: { ...data.process, ...vendors?.process },
+      filament: { ...data.filament, ...vendors?.filament },
+    };
+    if (vendors) addTemplates(this.data);
+  }
+  addCustomPrinter(spec: CustomPrinter): PrinterEntry { return customPrinter(this.data, spec); }
   get printers(): readonly PrinterEntry[] { return this.data.index.printers; }
   printer(name: string): PrinterEntry {
     const found = this.printers.find((printer) => printer.name === name);

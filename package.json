@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:cloud": "vite --mode cloud --host 127.0.0.1",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -15,6 +16,7 @@
     "package": "node tools/build-package.mjs && pnpm pack"
   },
   "devDependencies": {
+    "@noble/hashes": "2.2.0",
     "@playwright/test": "1.63.0",
     "@types/earcut": "^3.2.4",
     "@types/node": "^24.0.0",

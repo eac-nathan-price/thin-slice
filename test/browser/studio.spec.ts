@@ -65,3 +65,16 @@ test('moves by dragging, undoes it, fills plates by arranging, and reopens a sav
   await expect(page.getByRole('button', { name: 'Cylinder × 2' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Plate 2' })).toBeVisible();
 });
+test('opens a zip and loose files of other types in one pick, and slices every plate', async ({ page }) => {
+  const box = (w: number, h: number) => [`v 0 0 0`, `v ${w} 0 0`, `v ${w} ${w} 0`, `v 0 ${w} 0`, `v 0 0 ${h}`, `v ${w} 0 ${h}`, `v ${w} ${w} ${h}`, `v 0 ${w} ${h}`, 'f 1 4 3 2', 'f 5 6 7 8', 'f 1 2 6 5', 'f 2 3 7 6', 'f 3 4 8 7', 'f 4 1 5 8'].join('\n');
+  const { strToU8, zipSync } = await import('fflate');
+  await page.getByLabel('Open files').setInputFiles([
+    { name: 'parts.zip', mimeType: 'application/zip', buffer: Buffer.from(zipSync({ 'a/slab.obj': strToU8(box(180, 1)), 'readme.txt': strToU8('hi') })) },
+    { name: 'other.obj', mimeType: 'text/plain', buffer: Buffer.from(box(180, 1)) },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') },
+  ]);
+  await expect(page.getByRole('button', { name: 'Plate 2' })).toBeVisible();
+  await expect(page.locator('.notice')).toContainText('Left out a file that is not STL, OBJ or 3MF.');
+  await page.getByRole('button', { name: 'Slice all' }).click();
+  await expect(page.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true', { timeout: 60_000 });
+});

@@ -24,6 +24,6 @@ export function browserEngine(base: string, onProgress?: (fraction: number) => v
 }
 export async function loadPresets(base: string): Promise<PresetLibrary> {
   const get = async (name: string) => { const response = await fetch(new URL(name, new URL(base, document.baseURI))); if (!response.ok) throw new Error('The printer presets could not be loaded.'); return response; };
-  const [index, machine, process, filament, options] = await Promise.all(['index', 'machine', 'process', 'filament', 'options'].map(async (name) => (await get(`${name}.json`)).json()));
-  return new PresetLibrary({ index, machine, process, filament, options, filamentInfo: await (await get('filament_info.json')).text() });
+  const [index, machine, process, filament, options, vendors] = await Promise.all(['index', 'machine', 'process', 'filament', 'options', 'vendors'].map(async (name) => (await get(`${name}.json`)).json()));
+  return new PresetLibrary({ index, machine, process, filament, options, vendors, filamentInfo: await (await get('filament_info.json')).text() });
 }
