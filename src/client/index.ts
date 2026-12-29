@@ -46,7 +46,7 @@ export interface StudioPrinter { vendor: string; output: 'bambu' | 'gcode' | 'pr
 export interface StudioSetting { key: string; label: string; page: string; group: string; type: 'choice' | 'switch' | 'number' | 'percent' | 'text'; unit?: string; min?: number; max?: number; choices?: [value: string, label: string][] }
 export interface StudioCatalog { beds: string[]; process: StudioSetting[]; filament: StudioSetting[] }
 /** `stops` is true when the project will not slice as it is. `fix` holds the project settings that resolve it. */
-export interface StudioProblem { message: string; stops: boolean; fix?: Record<string, string>; object?: number }
+export interface StudioProblem { message: string; stops: boolean; fix?: Record<string, string>; object?: number; /** The plate it is on, when it keeps only that plate from slicing. */ plate?: number }
 /** Painted faces by state, as loose triangles in the part's own coordinates: nine numbers each. */
 export type StudioPainted = { state: number; positions: Float32Array }[];
 /** `at` is in the part's own coordinates, on its face number `face`. `radius` is in millimetres as printed; `scale` is the part's size on the plate. */
@@ -124,7 +124,8 @@ export interface ConnectOptions {
   engine?: string;
   timeoutMs?: number;
 }
-const CALLS: (keyof StudioCalls)[] = ['summary', 'printers', 'addCustomPrinter', 'catalog', 'preset', 'problems', 'clear', 'project', 'load', 'data', 'open', 'setPrinter', 'setProcess', 'setFilament', 'set', 'addShape', 'addVolume', 'addText', 'remove', 'cut', 'paint', 'painted', 'arrange', 'undo', 'redo', 'slice', 'preparePrint', 'exportGcode', 'cancel', 'toolpath', 'save'];
+/** Every call, spelled out as keys so that leaving one out does not compile. */
+const CALLS = Object.keys({ summary: 1, printers: 1, addCustomPrinter: 1, catalog: 1, preset: 1, problems: 1, clear: 1, project: 1, load: 1, data: 1, open: 1, openAll: 1, setPrinter: 1, setProcess: 1, setFilament: 1, set: 1, addShape: 1, addVolume: 1, addText: 1, remove: 1, cut: 1, paint: 1, painted: 1, arrange: 1, undo: 1, redo: 1, slice: 1, preparePrint: 1, exportGcode: 1, cancel: 1, toolpath: 1, save: 1 } satisfies Record<keyof StudioCalls, 1>);
 
 /** Opens the studio inside `host` and resolves once it is ready. */
 export function connectStudio(host: HTMLElement, options: ConnectOptions): Promise<StudioClient> {

@@ -28,6 +28,23 @@ test('headless: a page with its own interface edits and slices without showing t
   expect(seen.file).toBeGreaterThan(10_000);
   expect(seen.project).toBeGreaterThan(1000);
 });
+test('headless: a host opens files of different types together, and hears which could not be opened', async ({ page }) => {
+  const seen = await page.evaluate(async () => {
+    const studio = await client.connectStudio(document.getElementById('host')!, { base: '/', headless: true });
+    await studio.setPrinter('Bambu Lab P1S 0.4 nozzle');
+    await studio.addShape('cube', [15, 15, 15]);
+    const project = await studio.save();
+    await studio.clear();
+    const slab = new TextEncoder().encode('v 0 0 0\nv 180 0 0\nv 180 180 0\nv 0 180 0\nv 0 0 1\nv 180 0 1\nv 180 180 1\nv 0 180 1\nf 1 4 3 2\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n');
+    const { notes } = await studio.openAll([{ name: 'knob.3mf', bytes: project }, { name: 'one.obj', bytes: slab }, { name: 'broken.stl', bytes: new Uint8Array([1]) }, { name: 'two.obj', bytes: slab }]);
+    const { objects, printing } = await studio.summary();
+    await studio.undo();
+    const left = (await studio.summary()).objects.length;
+    studio.close();
+    return { notes, opened: objects.length, printing, left };
+  });
+  expect(seen).toEqual({ notes: [expect.stringMatching(/^broken\.stl: /)], opened: 3, printing: [0, 1], left: 0 });
+});
 test('headless: a host that keeps the document moves it between studios by name, paints, slices and previews', async ({ page }) => {
   const seen = await page.evaluate(async () => {
     const host = document.getElementById('host')!, connect = () => client.connectStudio(host, { base: '/', headless: true });
