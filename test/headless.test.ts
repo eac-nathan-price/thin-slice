@@ -223,7 +223,7 @@ describe('calls for an interface of your own', () => {
     expect(problem).toMatchObject({ stops: true, fix: { sparse_infill_pattern: 'zig-zag' } });
     await api.set(problem!.fix!);
     move(cube, 400);
-    expect(await api.problems()).toEqual([{ message: 'Cube is outside the build plate.', stops: true, object: cube }]);
+    expect(await api.problems()).toEqual([{ message: 'Cube is outside the build plate.', stops: true, object: cube, plate: 0 }]);
     const second = await api.addShape('cube', [20, 20, 20]);
     expect(await api.problems()).toMatchObject([{ stops: false, object: cube }]);
     move(second, 0);

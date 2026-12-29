@@ -40,6 +40,31 @@ describe('opening many files at once', () => {
     expect(s.openAll([{ name: 'huge.stl', bytes: stl(400) }, { name: 'small.stl', bytes: stl(10) }]).notes).toEqual(['huge is too big for this build plate.']);
     expect(names(s.project)).toEqual(['huge', 'small']);
   });
+  it('lays out the models that fit when one does not, wherever it comes in the pick', () => {
+    for (const at of [0, 1, 3]) {
+      const s = session(), files = [{ name: 'a.stl', bytes: stl(30) }, { name: 'b.obj', bytes: cube(30) }, { name: 'knob.3mf', bytes: project3mf() }];
+      files.splice(at, 0, { name: 'huge.stl', bytes: stl(400) });
+      expect(s.openAll(files).notes).toEqual(['huge is too big for this build plate.']);
+      expect(s.project.objects).toHaveLength(4);
+      expect(overlaps(s.project)).toBe(false);
+    }
+  });
+  it('makes room for one more model, and leaves the layout alone when it lands clear', () => {
+    const s = session();
+    s.openAll([{ name: 'first.stl', bytes: stl(30) }]);
+    s.openAll([{ name: 'second.zip', bytes: zipSync({ 'second.stl': stl(30) }) }]);
+    expect(overlaps(s.project)).toBe(false);
+    const placed = s.project.objects.map((o) => o.instances[0]!.matrix);
+    s.openAll([{ name: 'tiny.stl', bytes: stl(2) }]);
+    expect(s.project.objects.slice(0, 2).map((o) => o.instances[0]!.matrix)).toEqual(placed);
+  });
+  it('still opens a good zip after one that is too big', () => {
+    const bomb = zipSync({ 'a.stl': stl(10) }), view = new DataView(bomb.buffer, bomb.byteOffset);
+    view.setUint32(view.getUint32(bomb.length - 22 + 16, true) + 24, 3_000_000_000, true);
+    const s = session();
+    expect(s.openAll([{ name: 'bomb.zip', bytes: bomb }, { name: 'good.zip', bytes: zipSync({ 'good.stl': stl(10) }) }]).notes).toEqual(['bomb.zip is too big to open here.']);
+    expect(names(s.project)).toEqual(['good']);
+  });
   it('refuses a zip that says it unfolds past the limit, before unpacking it', () => {
     const bytes = zipSync({ 'a.stl': stl(10) }), view = new DataView(bytes.buffer, bytes.byteOffset);
     view.setUint32(view.getUint32(bytes.length - 22 + 16, true) + 24, 3_000_000_000, true); // The size the archive claims.

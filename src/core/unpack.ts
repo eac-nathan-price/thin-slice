@@ -17,13 +17,16 @@ export function unpackModels(files: readonly NamedFile[]): { models: NamedFile[]
     if (hidden(name)) continue;
     if (isModelFile(name)) { models.push({ name, bytes: file.bytes }); continue; }
     if (!/\.zip$/i.test(name)) { other++; continue; }
+    // Counted apart, so a zip that is refused uses up none of what the others may hold.
+    const left = { ...budget };
     try {
       // Chosen by name and declared size, before anything is unpacked.
       const inside = unzipSync(file.bytes, { filter: (entry) => {
         if (hidden(entry.name) || !isModelFile(entry.name)) return false;
-        if ((budget.bytes -= entry.originalSize) < 0 || --budget.files < 0) throw new RangeError();
+        if ((left.bytes -= entry.originalSize) < 0 || --left.files < 0) throw new RangeError();
         return true;
       } });
+      Object.assign(budget, left);
       const found = Object.entries(inside).map(([path, bytes]) => ({ name: base(path), bytes }));
       if (!found.length) notes.push(`${name} has no STL, OBJ or 3MF files in it.`);
       models.push(...found);
