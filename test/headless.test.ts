@@ -44,7 +44,8 @@ describe('a project as plain data', () => {
     expect(await two.api.load(plain, await one.api.data(rest))).toEqual([]);
     expect(await two.api.project()).toEqual(plain);
     expect(two.session.project.objects).toEqual(one.session.project.objects);
-    expect(writeProject(library, two.session.project)).toEqual(writeProject(library, one.session.project));
+    // What is in the files: a zip also keeps the time each was written.
+    expect(unzipSync(writeProject(library, two.session.project))).toEqual(unzipSync(writeProject(library, one.session.project)));
     expect([two.session.undoLabel, two.session.redoLabel]).toEqual([undefined, undefined]);
   });
   it('names the same content the same, keeps names it was given, and answers their data', async () => {
